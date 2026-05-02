@@ -695,7 +695,10 @@ async def test_stream_response_multiple_tool_calls_have_distinct_ids(monkeypatch
     assert len(delta_events) == 2
 
     # Map function name → synthetic item ID from the added events.
-    id_by_name: dict[str, str] = {e.item.name: e.item.id for e in added_events}
+    id_by_name: dict[str, str] = {
+        cast(ResponseFunctionToolCall, e.item).name: cast(str, cast(ResponseFunctionToolCall, e.item).id)
+        for e in added_events
+    }
     assert set(id_by_name.keys()) == {"func_a", "func_b"}
     fn_a_id = id_by_name["func_a"]
     fn_b_id = id_by_name["func_b"]
@@ -706,7 +709,10 @@ async def test_stream_response_multiple_tool_calls_have_distinct_ids(monkeypatch
     assert fn_a_id != fn_b_id
 
     # Each done event must carry its own call's ID.
-    done_by_name: dict[str, str] = {e.item.name: e.item.id for e in done_events}
+    done_by_name: dict[str, str] = {
+        cast(ResponseFunctionToolCall, e.item).name: cast(str, cast(ResponseFunctionToolCall, e.item).id)
+        for e in done_events
+    }
     assert done_by_name["func_a"] == fn_a_id
     assert done_by_name["func_b"] == fn_b_id
 
@@ -795,15 +801,15 @@ async def test_stream_response_reasoning_and_text_have_distinct_ids() -> None:
     # All text delta events reference message_id.
     text_delta_events = [e for e in events if e.type == "response.output_text.delta"]
     assert text_delta_events
-    for e in text_delta_events:
-        assert e.item_id == message_id
+    for text_evt in text_delta_events:
+        assert text_evt.item_id == message_id
 
     # Content part added/done events reference message_id.
     content_part_events = [
         e for e in events if e.type in ("response.content_part.added", "response.content_part.done")
     ]
-    for e in content_part_events:
-        assert e.item_id == message_id
+    for content_evt in content_part_events:
+        assert content_evt.item_id == message_id
 
     # The completed response carries both items with matching IDs.
     completed = next(e for e in events if e.type == "response.completed").response

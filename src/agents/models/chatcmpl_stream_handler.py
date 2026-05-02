@@ -66,6 +66,8 @@ class StreamingState:
     # Fields for real-time function call streaming
     function_call_streaming: dict[int, bool] = field(default_factory=dict)
     function_call_output_idx: dict[int, int] = field(default_factory=dict)
+    # Synthetic IDs assigned at creation, guaranteed str (ResponseFunctionToolCall.id is Optional).
+    function_call_ids: dict[int, str] = field(default_factory=dict)
     # Store accumulated thinking text and signature for Anthropic compatibility
     thinking_text: str = ""
     thinking_signature: str | None = None
@@ -450,13 +452,15 @@ class ChatCmplStreamHandler:
             if delta.tool_calls:
                 for tc_delta in delta.tool_calls:
                     if tc_delta.index not in state.function_calls:
+                        synthetic_id = make_fake_responses_id()
                         state.function_calls[tc_delta.index] = ResponseFunctionToolCall(
-                            id=make_fake_responses_id(),
+                            id=synthetic_id,
                             arguments="",
                             name="",
                             type="function_call",
                             call_id="",
                         )
+                        state.function_call_ids[tc_delta.index] = synthetic_id
                         state.function_call_streaming[tc_delta.index] = False
 
                     tc_function = tc_delta.function
@@ -586,7 +590,7 @@ class ChatCmplStreamHandler:
                         output_index = state.function_call_output_idx[tc_delta.index]
                         yield ResponseFunctionCallArgumentsDeltaEvent(
                             delta=tc_function.arguments,
-                            item_id=function_call.id,
+                            item_id=state.function_call_ids[tc_delta.index],
                             output_index=output_index,
                             type="response.function_call_arguments.delta",
                             sequence_number=sequence_number.get_and_increment(),
@@ -698,7 +702,7 @@ class ChatCmplStreamHandler:
                 )
                 yield ResponseFunctionCallArgumentsDeltaEvent(
                     delta=function_call.arguments,
-                    item_id=function_call.id,
+                    item_id=state.function_call_ids[index],
                     output_index=fallback_starting_index,
                     type="response.function_call_arguments.delta",
                     sequence_number=sequence_number.get_and_increment(),
